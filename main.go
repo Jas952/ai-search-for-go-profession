@@ -52,13 +52,30 @@ func main() {
 
 	var articlesFoundOnPage int
 
+	cutoffDate := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+
 	c.OnHTML("article.tm-articles-list__item", func(e *colly.HTMLElement) {
 
-		title := e.ChildText("h2.tm-title")
+		// Очищаем заголовок от лишних пробелов
+		title := strings.TrimSpace(e.ChildText("h2.tm-title"))
 		link := e.ChildAttr("h2.tm-title a.tm-title__link", "href")
-		date := e.ChildText("span.tm-article-datetime-published > time")
+
+		// ИСПРАВЛЕНИЕ 1: Берем машиночитаемую дату из атрибута datetime
+		dateStr := e.ChildAttr("time", "datetime")
 
 		if title != "" && link != "" {
+
+			articleDate, err := time.Parse(time.RFC3339, dateStr)
+
+			// Если произошла ошибка при чтении даты, выводим её, чтобы не гадать
+			if err != nil {
+				log.Printf("Не смогли прочитать дату для '%s': %v\n", title, err)
+			} else if articleDate.Before(cutoffDate) {
+				// ИСПРАВЛЕНИЕ 2: Используем Printf и \n
+				fmt.Printf("[-] Пропуск старой: %s\n", title)
+				return
+			}
+
 			fullLink := "https://habr.com" + link
 
 			if !seenLinks[fullLink] {
@@ -66,8 +83,9 @@ func main() {
 
 				ctx := colly.NewContext()
 				ctx.Put("title", title)
-				ctx.Put("link", link)
-				ctx.Put("date", date)
+				// ИСПРАВЛЕНИЕ 3: Передаем fullLink вместо link
+				ctx.Put("link", fullLink)
+				ctx.Put("date", dateStr)
 
 				detailCollector.Request("GET", fullLink, nil, ctx, nil)
 			}
